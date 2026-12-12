@@ -1,0 +1,2447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- PWA -->
+  <meta name="theme-color" content="#1b365d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Vacaciones">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <title>Control de Vacaciones — Maqpack Ltda.</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- jsPDF & jsPDF-AutoTable CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            slatecorp: {
+              50: '#f0f5fa',
+              100: '#dce7f3',
+              200: '#bcd2e8',
+              600: '#274c77',
+              700: '#1b365d',
+              800: '#162c49',
+              900: '#0f1f35',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .tab-active {
+      border-bottom: 2.5px solid #0f766e;
+      color: #0f766e;
+      font-weight: 700;
+    }
+    .dark .tab-active {
+      border-bottom-color: #34d399;
+      color: #34d399;
+    }
+    ::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+    @media print {
+      header, #toastContainer, #syncFloatingBar, button, select, input, footer, [aria-label="Configuración de Fecha de Corte y Proporcional"], #view-history, #view-tools {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      #view-fifo {
+        display: block !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-100 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 antialiased">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Sync Floating Control Bar -->
+  <div id="syncFloatingBar" style="position:fixed;bottom:16px;left:16px;z-index:40;display:flex;align-items:center;gap:8px;">
+    <div id="syncBadge" style="display:flex;align-items:center;padding:6px 12px;border-radius:999px;font:600 12px Inter,system-ui,sans-serif;color:#fff;background:#475569;box-shadow:0 4px 12px rgba(0,0,0,.2);">○ Sin sincronizar</div>
+    <button id="syncNowBtn" type="button" onclick="syncNow()" title="Subir cambios ahora a Google Sheets" style="font:600 12px Inter,system-ui,sans-serif;color:#0f766e;background:#fff;border:1px solid #5eead4;padding:6px 12px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.15);cursor:pointer;">⟳ Sincronizar ahora</button>
+    <button id="pullCloudBtn" type="button" onclick="loadFromSheet(true)" title="Descargar respaldo desde Google Sheets" style="font:600 12px Inter,system-ui,sans-serif;color:#1b365d;background:#fff;border:1px solid #cbd5e1;padding:6px 12px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.15);cursor:pointer;">↓ Cargar nube</button>
+  </div>
+
+  <!-- Top Header -->
+  <header class="bg-slatecorp-700 dark:bg-slate-900 text-white shadow-md sticky top-0 z-30 border-b border-slatecorp-800 dark:border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-400/30">
+          <svg class="w-6 h-6 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-xl font-bold tracking-tight">Control de Vacaciones — Maqpack Ltda.</h1>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/30">
+              Chile • FIFO + Proporcional
+            </span>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-200">Titular: <span class="font-semibold text-white">Carlos Enrique Solorzano Betancourt</span></p>
+        </div>
+      </div>
+
+      <!-- Header Actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="toggleDarkMode()" title="Cambiar tema claro/oscuro" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 transition cursor-pointer" aria-label="Alternar modo oscuro">
+          <svg id="sunIcon" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+          </svg>
+          <svg id="moonIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+          </svg>
+        </button>
+
+        <button type="button" onclick="openNewVacationModal()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+          </svg>
+          Registrar Descanso
+        </button>
+
+        <button type="button" onclick="openPdfPreviewModal()" title="Previsualizar el informe PDF ejecutivo antes de descargar" class="inline-flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm border border-sky-400/30 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+          </svg>
+          <span>Vista Previa PDF</span>
+        </button>
+
+        <button type="button" onclick="exportExecutivePDF()" title="Generar y descargar informe ejecutivo en PDF actualizado" class="inline-flex items-center gap-1.5 bg-teal-600 hover:bg-teal-500 active:bg-teal-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl shadow-sm border border-teal-400/30 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+          <span>Exportar Informe PDF</span>
+        </button>
+
+        <button type="button" onclick="copySummaryToClipboard()" title="Copiar resumen limpio para WhatsApp o Google Keep" class="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-medium px-3 py-2 rounded-xl border border-white/15 transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+          </svg>
+          <span class="hidden sm:inline">Copiar Resumen</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Reference Date & Proportional Settings Control Bar -->
+    <section aria-label="Configuración de Fecha de Corte y Proporcional" class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 dark:border-slate-800">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="p-2.5 rounded-xl bg-slatecorp-50 dark:bg-slate-800 text-slatecorp-700 dark:text-emerald-400 shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white">Cálculo Proporcional Periodo Actual (Ago 2026 – Ago 2027)</h2>
+              <span id="refDateModeBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">Hoy (Automático)</span>
+            </div>
+            <p id="proportionalFormulaDetail" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Anniversary Day Selector (1 to 31 August) -->
+          <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
+            <label for="anniversaryDaySelect" class="text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">Aniversario:</label>
+            <select id="anniversaryDaySelect" onchange="updateSettingsFromControls()" class="text-xs font-bold text-slatecorp-700 dark:text-emerald-400 bg-transparent focus:outline-none cursor-pointer"></select>
+          </div>
+
+          <!-- Reference Cutoff Date Selector -->
+          <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5">
+            <label for="referenceDateInput" class="text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">Fecha corte:</label>
+            <input type="date" id="referenceDateInput" onchange="updateSettingsFromControls()" class="text-xs font-bold text-slatecorp-700 dark:text-emerald-400 bg-transparent focus:outline-none cursor-pointer">
+            <button type="button" id="resetTodayBtn" onclick="resetReferenceDateToToday()" class="hidden text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded-lg hover:opacity-80 transition cursor-pointer">
+              Hoy
+            </button>
+          </div>
+
+          <!-- Toggle Include Proportional -->
+          <label class="inline-flex items-center gap-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 cursor-pointer select-none">
+            <input type="checkbox" id="includeProportionalToggle" checked onchange="updateSettingsFromControls()" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer">
+            <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Sumar proporcional al total</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Top KPI Cards -->
+    <section aria-label="Indicadores Principales" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: Saldo Consolidado -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Saldo Consolidado</span>
+          <span class="p-2 rounded-xl bg-slatecorp-50 dark:bg-slate-800 text-slatecorp-700 dark:text-slate-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline gap-1.5">
+            <span id="kpiConsolidated" class="text-3xl font-extrabold text-slate-900 dark:text-white">14</span>
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">días hábiles</span>
+          </div>
+          <p id="kpiConsolidatedBreakdown" class="text-xs text-slate-500 dark:text-slate-400 mt-1">14 d. (2025 – 2026)</p>
+        </div>
+      </div>
+
+      <!-- KPI 2: Proporcional Periodo Actual -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-sky-200 dark:border-sky-900/70 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-400">Proporcional 2026–2027</span>
+          <span class="p-2 rounded-xl bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline gap-1.5">
+            <span id="kpiProportional" class="text-3xl font-extrabold text-sky-700 dark:text-sky-400">+5,46</span>
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">días</span>
+          </div>
+          <p id="kpiProportionalSub" class="text-xs text-slate-500 dark:text-slate-400 mt-1"></p>
+        </div>
+      </div>
+
+      <!-- KPI 3: Total Acumulado a Hoy -->
+      <div class="bg-gradient-to-br from-emerald-600 to-emerald-700 dark:from-emerald-700 dark:to-emerald-900 text-white rounded-2xl p-5 shadow-md flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span id="kpiTotalLabel" class="text-xs font-semibold uppercase tracking-wider text-emerald-100">Total Acumulado a Hoy</span>
+          <span class="p-2 rounded-xl bg-white/15 text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline gap-1.5">
+            <span id="kpiTotalAvailable" class="text-3xl font-extrabold">19,46</span>
+            <span class="text-xs font-medium text-emerald-100">días hábiles</span>
+          </div>
+          <p id="kpiTotalBreakdown" class="text-xs text-emerald-100 mt-1"></p>
+        </div>
+      </div>
+
+      <!-- KPI 4: Alerta Tope Legal Chile (30 días) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Alerta Tope Legal Chile</span>
+          <span id="legalBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">Saludable</span>
+        </div>
+        <div class="mt-3">
+          <div class="flex items-baseline justify-between">
+            <span id="kpiLegalRatio" class="text-lg font-extrabold text-slate-900 dark:text-white">19,46 / 30 d.</span>
+            <span id="kpiLegalPercent" class="text-xs font-bold text-slate-500 dark:text-slate-400">65%</span>
+          </div>
+          <div class="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2.5 mt-2 overflow-hidden">
+            <div id="legalProgressBar" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-300" style="width: 65%;"></div>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-tight">
+            Máx. 2 periodos acumulados (Art. 70 Código del Trabajo). Históricos usados: <strong id="kpiUsedInline">61</strong> d.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Tabbed Workspace -->
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <nav class="flex space-x-6 overflow-x-auto" aria-label="Secciones principales">
+          <button type="button" id="tab-fifo" onclick="switchTab('fifo')" class="py-3.5 text-sm whitespace-nowrap transition cursor-pointer tab-active">
+            Desglose por Periodo (FIFO)
+          </button>
+          <button type="button" id="tab-history" onclick="switchTab('history')" class="py-3.5 text-sm whitespace-nowrap hover:text-slate-800 dark:hover:text-white font-medium transition cursor-pointer text-slate-500 dark:text-slate-400">
+            Historial de Descansos (<span id="tabHistoryCount">10</span>)
+          </button>
+          <button type="button" id="tab-tools" onclick="switchTab('tools')" class="py-3.5 text-sm whitespace-nowrap hover:text-slate-800 dark:hover:text-white font-medium transition cursor-pointer text-slate-500 dark:text-slate-400">
+            Calculadora Chile &amp; Respaldo
+          </button>
+        </nav>
+
+        <div class="py-2 sm:py-0 flex items-center gap-2">
+          <button type="button" onclick="openNewPeriodModal()" class="inline-flex items-center gap-1 text-xs font-semibold text-slatecorp-700 dark:text-emerald-400 bg-slatecorp-50 dark:bg-slate-800 hover:bg-slatecorp-100 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+            </svg>
+            Nuevo Periodo Laboral
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB 1: PERIODS FIFO TABLE & MOBILE CARDS -->
+      <div id="view-fifo" class="p-4 sm:p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5">
+          <div class="flex items-start sm:items-center gap-2.5">
+            <svg class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5 sm:mt-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+            </svg>
+            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              <strong>Imputación FIFO automática:</strong> Cada descanso descuenta días desde el periodo más antiguo con saldo disponible. Actualmente tienes <strong>14 días consolidados</strong> en el periodo 25–26 más el proporcional acumulado.
+            </p>
+          </div>
+          <!-- Period Status Filter -->
+          <div class="flex items-center gap-1.5 shrink-0">
+            <label for="periodFilterSelect" class="text-xs font-medium text-slate-500 dark:text-slate-400">Estado:</label>
+            <select id="periodFilterSelect" onchange="renderAll()" class="text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer">
+              <option value="all">Todos los periodos</option>
+              <option value="available">Con saldo disponible</option>
+              <option value="exhausted">Agotados (0 días)</option>
+              <option value="current">En curso (Proporcional)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Desktop Table -->
+        <div class="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slatecorp-700 dark:bg-slate-800 text-white text-xs uppercase tracking-wider">
+                <th class="py-3.5 px-4 font-semibold">Periodo Laboral</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Estado</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Días Ganados</th>
+                <th class="py-3.5 px-4 font-semibold">Detalle de Días Usados (FIFO)</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Usados</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Saldo Restante</th>
+                <th class="py-3.5 px-4 font-semibold text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="fifoTableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
+            <tfoot id="fifoTableFoot" class="bg-slate-100 dark:bg-slate-800/90 font-bold text-slate-900 dark:text-white text-sm border-t-2 border-slate-300 dark:border-slate-700"></tfoot>
+          </table>
+        </div>
+
+        <!-- Mobile Cards -->
+        <div id="fifoMobileCards" class="md:hidden space-y-3"></div>
+      </div>
+
+      <!-- TAB 2: EDITABLE & FILTERABLE VACATION HISTORY -->
+      <div id="view-history" class="p-4 sm:p-6 space-y-4 hidden">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Historial Cronológico de Vacaciones y Descansos</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Filtra por destino o año, edita registros o simula nuevos viajes.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Search Filter -->
+            <div class="relative">
+              <input type="text" id="historySearchInput" oninput="renderAll()" placeholder="Buscar destino o año..." class="text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 pl-8 pr-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+              </svg>
+            </div>
+
+            <button type="button" onclick="exportCSV()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-2 rounded-xl transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+              </svg>
+              Exportar CSV
+            </button>
+
+            <button type="button" onclick="openNewVacationModal()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 rounded-xl transition cursor-pointer">
+              + Agregar Descanso
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+                <th class="py-3 px-4 font-semibold">#</th>
+                <th class="py-3 px-4 font-semibold">Fechas / Rango</th>
+                <th class="py-3 px-4 font-semibold">Destino / Motivo</th>
+                <th class="py-3 px-4 font-semibold text-center">Días Hábiles</th>
+                <th class="py-3 px-4 font-semibold">Periodo(s) Descontado(s)</th>
+                <th class="py-3 px-4 font-semibold text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 3: CHILEAN BUSINESS DAY SIMULATOR & BACKUP -->
+      <div id="view-tools" class="p-4 sm:p-6 space-y-6 hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Chilean Business Day Calculator -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4">
+            <div class="flex items-center gap-2.5">
+              <div class="p-2 bg-slatecorp-700 text-white rounded-xl">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                </svg>
+              </div>
+              <div>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white">Calculadora de Días Hábiles Chile (2023–2027)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Excluye automáticamente sábados, domingos y feriados legales chilenos.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Fecha Inicio</label>
+                <input type="date" id="simStartDate" onchange="runSimulator()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Fecha Término</label>
+                <input type="date" id="simEndDate" onchange="runSimulator()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Días hábiles a descontar:</span>
+                <span id="simBusinessDays" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">0 días</span>
+              </div>
+              <div id="simDetails" class="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                Selecciona un rango de fechas para simular tus vacaciones y ver los feriados intermedios.
+              </div>
+              <div id="simActionWrapper" class="pt-2 hidden">
+                <button type="button" onclick="transferSimulatorToModal()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  Registrar este rango en mi historial →
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Backup, Export & Plain Text Summary -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 space-y-4 flex flex-col justify-between">
+            <div class="space-y-4">
+              <div class="flex items-center gap-2.5">
+                <div class="p-2 bg-emerald-600 text-white rounded-xl">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="text-base font-bold text-slate-900 dark:text-white">Respaldo y Exportación</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Guardado automático en localStorage y Google Sheets.</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" onclick="openPdfPreviewModal()" class="flex items-center justify-center gap-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                  </svg>
+                  Vista Previa PDF
+                </button>
+
+                <button type="button" onclick="exportExecutivePDF()" class="flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                  </svg>
+                  Exportar Informe PDF
+                </button>
+
+                <button type="button" onclick="copySummaryToClipboard()" class="flex items-center justify-center gap-2 bg-slatecorp-700 hover:bg-slatecorp-800 text-white text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                  </svg>
+                  Copiar para Keep / WhatsApp
+                </button>
+
+                <button type="button" onclick="exportJSON()" class="flex items-center justify-center gap-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  <svg class="w-4 h-4 text-slatecorp-700 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                  </svg>
+                  Descargar JSON
+                </button>
+
+                <label class="sm:col-span-2 flex items-center justify-center gap-2 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                  </svg>
+                  Restaurar JSON
+                  <input type="file" id="importJsonInput" accept=".json" onchange="importJSON(event)" class="hidden">
+                </label>
+
+                <button type="button" onclick="openResetConfirmModal()" class="sm:col-span-2 flex items-center justify-center gap-2 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                  </svg>
+                  Restaurar Datos Base (10 registros)
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Vista previa texto plano</span>
+                <button type="button" onclick="copySummaryToClipboard()" class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold hover:underline cursor-pointer">Copiar</button>
+              </div>
+              <pre id="plainTextPreview" class="text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap font-mono bg-slate-50 dark:bg-slate-950 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800 max-h-40 overflow-y-auto"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-2">
+    <span>Control de Vacaciones — Maqpack Ltda. • Feriado Legal Chile (Art. 67 y 70 Código del Trabajo)</span>
+    <span>Carlos Enrique Solorzano Betancourt</span>
+  </footer>
+
+  <!-- MODAL 1: ADD / EDIT VACATION RECORD -->
+  <div id="vacationModal" class="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full overflow-hidden border border-slate-200 dark:border-slate-800">
+      <div class="bg-slatecorp-700 dark:bg-slate-800 text-white px-5 py-4 flex items-center justify-between">
+        <h3 id="vacationModalTitle" class="text-base font-bold">Registrar Descanso o Viaje</h3>
+        <button type="button" onclick="closeVacationModal()" class="text-white/80 hover:text-white p-1 rounded-lg cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <form id="vacationForm" onsubmit="saveVacationRecord(event)" class="p-5 space-y-4">
+        <input type="hidden" id="vacEditId" value="">
+
+        <!-- Automatic Chilean Business Days Range Calculator -->
+        <div class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slatecorp-700 dark:text-emerald-400">Cálculo por fechas (opcional)</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Descuenta fines de semana y feriados Chile</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Fecha Inicio</label>
+              <input type="date" id="vacStartDate" onchange="calculateModalDates()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Fecha Término</label>
+              <input type="date" id="vacEndDate" onchange="calculateModalDates()" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+          </div>
+          <p id="modalHolidayHint" class="text-xs text-emerald-700 dark:text-emerald-400 font-medium hidden"></p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Etiqueta de Fechas *</label>
+            <input type="text" id="vacDateLabel" required placeholder="Ej: Diciembre 2026 o 15–26 Abr 2024" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Días Hábiles *</label>
+            <input type="number" id="vacDays" min="1" max="60" step="1" required placeholder="Ej: 10" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-bold text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Destino o Motivo *</label>
+          <input type="text" id="vacDestination" required placeholder="Ej: Búzios diciembre 2026, San Andrés, Descanso..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Fecha de Orden Cronológico *</label>
+          <input type="date" id="vacSortDate" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <p class="text-[11px] text-slate-400 mt-1">Determina el orden cronológico para descontar en la cola FIFO.</p>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" onclick="closeVacationModal()" class="px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer">
+            Guardar Registro
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ADD NEW EMPLOYMENT PERIOD -->
+  <div id="periodModal" class="fixed inset-0 z-40 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200 dark:border-slate-800">
+      <div class="bg-slatecorp-700 dark:bg-slate-800 text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="text-base font-bold">Agregar Periodo Laboral</h3>
+        <button type="button" onclick="closePeriodModal()" class="text-white/80 hover:text-white p-1 rounded-lg cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <form onsubmit="saveNewPeriod(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nombre del Periodo *</label>
+          <input type="text" id="newPeriodLabel" required placeholder="Ej: Ago 2027 – Ago 2028" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Días Hábiles Ganados *</label>
+          <input type="number" id="newPeriodDays" value="15" min="1" max="30" required class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-bold text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          <p class="text-[11px] text-slate-400 mt-1">Por ley corresponden 15 días hábiles anuales (más días progresivos si aplican).</p>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" onclick="closePeriodModal()" class="px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-slatecorp-700 hover:bg-slatecorp-800 rounded-xl shadow-sm transition cursor-pointer">
+            Agregar Periodo
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: CONFIRMATION DIALOG -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4 border border-slate-200 dark:border-slate-800">
+      <div class="flex items-center gap-3">
+        <div class="p-2.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+          </svg>
+        </div>
+        <div>
+          <h4 id="confirmTitle" class="text-base font-bold text-slate-900 dark:text-white">Confirmar acción</h4>
+          <p id="confirmMessage" class="text-xs text-slate-600 dark:text-slate-300 mt-1">¿Estás seguro de continuar?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeConfirmModal()" class="px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" id="confirmActionBtn" class="px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: EXECUTIVE PDF PREVIEW MODAL -->
+  <div id="pdfPreviewModal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-5xl w-full h-[92vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+      <div class="bg-[#1B365D] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+          </svg>
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">Vista Previa — Informe Ejecutivo PDF</h3>
+            <p class="text-[11px] text-slate-300">Formato Carta • Actualizado en tiempo real con tus movimientos</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="exportExecutivePDF()" class="inline-flex items-center gap-1.5 bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+            </svg>
+            Descargar PDF
+          </button>
+          <button type="button" onclick="closePdfPreviewModal()" class="text-white/80 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer" title="Cerrar vista previa">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="pdfPreviewBody" class="flex-1 bg-slate-200 dark:bg-slate-950 p-3 sm:p-5 overflow-auto flex items-center justify-center">
+        <!-- Injected PDF iframe or HTML fallback -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. INITIAL DATA & STORAGE KEYS (Maqpack Ltda. Record - 10 Registros)
+    // =========================================================================
+    const STORAGE_KEY = 'maqpack_vacaciones_carlos_v3';
+    const SYNC_URL = 'https://script.google.com/macros/s/AKfycbzLVn4UV2h6b1msG4joS8U2flNrRIL5wMzWP_w-285eAXND8eE69DyjP4hFrKAqn7g/exec';
+    const SYNC_DEBOUNCE_MS = 1500;
+
+    const DEFAULT_PERIODS = [
+      { id: 'p1', label: 'Ago 2021 – Ago 2022', earned: 15, isCurrentProportional: false },
+      { id: 'p2', label: 'Ago 2022 – Ago 2023', earned: 15, isCurrentProportional: false },
+      { id: 'p3', label: 'Ago 2023 – Ago 2024', earned: 15, isCurrentProportional: false },
+      { id: 'p4', label: 'Ago 2024 – Ago 2025', earned: 15, isCurrentProportional: false },
+      { id: 'p5', label: 'Ago 2025 – Ago 2026', earned: 15, isCurrentProportional: false },
+      { id: 'p6', label: 'Ago 2026 – Ago 2027', earned: 0, isCurrentProportional: true, startYear: 2026 }
+    ];
+
+    const DEFAULT_VACATIONS = [
+      {
+        id: 'v1',
+        sortDate: '2023-02-27',
+        endDate: '2023-03-10',
+        dateLabel: 'Feb–Mar 2023',
+        destination: 'San Andrés (1° viaje)',
+        days: 10,
+        backupRef: 'Google Fotos',
+        notes: 'Primer bloque periodo 21–22'
+      },
+      {
+        id: 'v2',
+        sortDate: '2023-08-14',
+        endDate: '2023-08-18',
+        dateLabel: 'Agosto 2023',
+        destination: 'Valdivia',
+        days: 5,
+        backupRef: 'Google Fotos',
+        notes: 'Cierra periodo 21–22'
+      },
+      {
+        id: 'v3',
+        sortDate: '2024-04-15',
+        endDate: '2024-04-26',
+        dateLabel: '15–26 Abr 2024',
+        destination: 'San Andrés (2° viaje)',
+        days: 10,
+        backupRef: 'Google Fotos',
+        notes: '10 días hábiles completos'
+      },
+      {
+        id: 'v4',
+        sortDate: '2025-07-14',
+        endDate: '2025-07-25',
+        dateLabel: 'Julio 2025',
+        destination: 'Río de Janeiro / Búzios',
+        days: 10,
+        backupRef: 'Google Fotos',
+        notes: '5 d. (22–23) + 5 d. (23–24)'
+      },
+      {
+        id: 'v5',
+        sortDate: '2025-12-15',
+        endDate: '2025-12-26',
+        dateLabel: 'Diciembre 2025',
+        destination: 'Florianópolis',
+        days: 9,
+        backupRef: 'Google Fotos',
+        notes: 'Imputado a periodo 23–24'
+      },
+      {
+        id: 'v6',
+        sortDate: '2026-04-27',
+        endDate: '2026-04-30',
+        dateLabel: '27–30 Abr 2026',
+        destination: 'Descanso abril 2026',
+        days: 4,
+        backupRef: 'Registro Keep',
+        notes: '1 d. (23–24) + 3 d. (24–25)'
+      },
+      {
+        id: 'v7',
+        sortDate: '2026-07-28',
+        endDate: '2026-07-31',
+        dateLabel: '28–31 Jul 2026',
+        destination: 'Descanso julio 2026',
+        days: 4,
+        backupRef: 'Registro Keep',
+        notes: 'Imputado a periodo 24–25'
+      },
+      {
+        id: 'v8',
+        sortDate: '2026-09-21',
+        endDate: '2026-09-23',
+        dateLabel: '21–23 Sep 2026',
+        destination: 'Buenos Aires',
+        days: 3,
+        backupRef: 'Google Fotos',
+        notes: 'Deja 5 d. en periodo 24–25'
+      },
+      {
+        id: 'v_1797049357746',
+        sortDate: '2026-12-10',
+        endDate: '2026-12-10',
+        dateLabel: '10 diciembre 2026',
+        destination: 'Exposición de proyecto titulo',
+        days: 1,
+        backupRef: 'Registro App',
+        notes: 'Imputado a periodo 24–25'
+      },
+      {
+        id: 'v_1797049475217',
+        sortDate: '2026-12-14',
+        endDate: '2026-12-20',
+        dateLabel: '14–20 diciembre 2026',
+        destination: 'Viña-Pichilemu',
+        days: 5,
+        backupRef: 'Registro App',
+        notes: '4 d. (24–25) + 1 d. (25–26)'
+      }
+    ];
+
+    let state = {
+      periods: [],
+      vacations: [],
+      settings: {
+        anniversaryDay: 1,
+        customRefDate: null,
+        includeProportionalInTotal: true,
+        darkMode: false
+      }
+    };
+
+    // =========================================================================
+    // 2. CHILEAN HOLIDAYS DATABASE (2023 - 2027) & DATE / PROPORTIONAL HELPERS
+    // =========================================================================
+    const CHILE_HOLIDAYS = {
+      // 2023
+      '2023-01-01': 'Año Nuevo',
+      '2023-01-02': 'Feriado Adicional Año Nuevo',
+      '2023-04-07': 'Viernes Santo',
+      '2023-04-08': 'Sábado Santo',
+      '2023-05-01': 'Día del Trabajo',
+      '2023-05-21': 'Día de las Glorias Navales',
+      '2023-06-21': 'Día Nacional de los Pueblos Indígenas',
+      '2023-06-26': 'San Pedro y San Pablo',
+      '2023-07-16': 'Día de la Virgen del Carmen',
+      '2023-08-15': 'Asunción de la Virgen',
+      '2023-09-18': 'Independencia Nacional',
+      '2023-09-19': 'Día de las Glorias del Ejército',
+      '2023-10-09': 'Encuentro de Dos Mundos',
+      '2023-10-27': 'Día de las Iglesias Evangélicas y Protestantes',
+      '2023-11-01': 'Día de Todos los Santos',
+      '2023-12-08': 'Inmaculada Concepción',
+      '2023-12-25': 'Navidad',
+      // 2024
+      '2024-01-01': 'Año Nuevo',
+      '2024-03-29': 'Viernes Santo',
+      '2024-03-30': 'Sábado Santo',
+      '2024-05-01': 'Día del Trabajo',
+      '2024-05-21': 'Día de las Glorias Navales',
+      '2024-06-20': 'Día Nacional de los Pueblos Indígenas',
+      '2024-06-29': 'San Pedro y San Pablo',
+      '2024-07-16': 'Día de la Virgen del Carmen',
+      '2024-08-15': 'Asunción de la Virgen',
+      '2024-09-18': 'Independencia Nacional',
+      '2024-09-19': 'Día de las Glorias del Ejército',
+      '2024-09-20': 'Feriado Adicional Fiestas Patrias',
+      '2024-10-12': 'Encuentro de Dos Mundos',
+      '2024-10-31': 'Día de las Iglesias Evangélicas y Protestantes',
+      '2024-11-01': 'Día de Todos los Santos',
+      '2024-12-08': 'Inmaculada Concepción',
+      '2024-12-25': 'Navidad',
+      // 2025
+      '2025-01-01': 'Año Nuevo',
+      '2025-04-18': 'Viernes Santo',
+      '2025-04-19': 'Sábado Santo',
+      '2025-05-01': 'Día del Trabajo',
+      '2025-05-21': 'Día de las Glorias Navales',
+      '2025-06-20': 'Día Nacional de los Pueblos Indígenas',
+      '2025-06-29': 'San Pedro y San Pablo',
+      '2025-07-16': 'Día de la Virgen del Carmen',
+      '2025-08-15': 'Asunción de la Virgen',
+      '2025-09-18': 'Independencia Nacional',
+      '2025-09-19': 'Día de las Glorias del Ejército',
+      '2025-10-12': 'Encuentro de Dos Mundos',
+      '2025-10-31': 'Día de las Iglesias Evangélicas y Protestantes',
+      '2025-11-01': 'Día de Todos los Santos',
+      '2025-12-08': 'Inmaculada Concepción',
+      '2025-12-25': 'Navidad',
+      // 2026 (18 Sep cae viernes -> no aplica feriado adicional el 17)
+      '2026-01-01': 'Año Nuevo',
+      '2026-04-03': 'Viernes Santo',
+      '2026-04-04': 'Sábado Santo',
+      '2026-05-01': 'Día del Trabajo',
+      '2026-05-21': 'Día de las Glorias Navales',
+      '2026-06-21': 'Día Nacional de los Pueblos Indígenas',
+      '2026-06-29': 'San Pedro y San Pablo',
+      '2026-07-16': 'Día de la Virgen del Carmen',
+      '2026-08-15': 'Asunción de la Virgen',
+      '2026-09-18': 'Independencia Nacional',
+      '2026-09-19': 'Día de las Glorias del Ejército',
+      '2026-10-12': 'Encuentro de Dos Mundos',
+      '2026-10-31': 'Día de las Iglesias Evangélicas y Protestantes',
+      '2026-11-01': 'Día de Todos los Santos',
+      '2026-12-08': 'Inmaculada Concepción',
+      '2026-12-25': 'Navidad',
+      // 2027 (18 Sep cae sábado -> no aplica feriado adicional el 17)
+      '2027-01-01': 'Año Nuevo',
+      '2027-03-26': 'Viernes Santo',
+      '2027-03-27': 'Sábado Santo',
+      '2027-05-01': 'Día del Trabajo',
+      '2027-05-21': 'Día de las Glorias Navales',
+      '2027-06-21': 'Día Nacional de los Pueblos Indígenas',
+      '2027-06-28': 'San Pedro y San Pablo',
+      '2027-07-16': 'Día de la Virgen del Carmen',
+      '2027-08-15': 'Asunción de la Virgen',
+      '2027-09-18': 'Independencia Nacional',
+      '2027-09-19': 'Día de las Glorias del Ejército',
+      '2027-10-11': 'Encuentro de Dos Mundos',
+      '2027-10-31': 'Día de las Iglesias Evangélicas y Protestantes',
+      '2027-11-01': 'Día de Todos los Santos',
+      '2027-12-08': 'Inmaculada Concepción',
+      '2027-12-25': 'Navidad'
+    };
+
+    function calculateChileBusinessDays(startStr, endStr) {
+      if (!startStr || !endStr) return null;
+      const start = new Date(startStr + 'T12:00:00');
+      const end = new Date(endStr + 'T12:00:00');
+      if (end < start) return { error: 'La fecha de término no puede ser anterior a la de inicio.' };
+
+      let businessDays = 0;
+      let totalCalendarDays = 0;
+      let weekendDays = 0;
+      let holidaysFound = [];
+
+      const cur = new Date(start);
+      while (cur <= end) {
+        totalCalendarDays++;
+        const dayOfWeek = cur.getDay();
+        const iso = cur.toISOString().split('T')[0];
+
+        if (dayOfWeek === 0 || dayOfWeek === 6) {
+          weekendDays++;
+        } else if (CHILE_HOLIDAYS[iso]) {
+          holidaysFound.push({ date: iso, name: CHILE_HOLIDAYS[iso] });
+        } else {
+          businessDays++;
+        }
+        cur.setDate(cur.getDate() + 1);
+      }
+
+      return {
+        businessDays,
+        totalCalendarDays,
+        weekendDays,
+        holidaysFound
+      };
+    }
+
+    function formatSpanishDateRange(startStr, endStr) {
+      const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+      const s = new Date(startStr + 'T12:00:00');
+      const e = new Date(endStr + 'T12:00:00');
+
+      if (startStr === endStr) {
+        return `${s.getDate()} ${months[s.getMonth()]} ${s.getFullYear()}`;
+      }
+      if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth()) {
+        return `${s.getDate()}–${e.getDate()} ${months[s.getMonth()]} ${s.getFullYear()}`;
+      }
+      if (s.getFullYear() === e.getFullYear()) {
+        return `${s.getDate()} ${months[s.getMonth()].slice(0, 3)} – ${e.getDate()} ${months[e.getMonth()].slice(0, 3)} ${s.getFullYear()}`;
+      }
+      return `${s.getDate()}/${s.getMonth() + 1}/${s.getFullYear()} – ${e.getDate()}/${e.getMonth() + 1}/${e.getFullYear()}`;
+    }
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatDisplayDate(isoStr) {
+      if (!isoStr) return '';
+      const [y, m, d] = isoStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function formatSpanishNumber(num) {
+      const rounded = Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+      if (Number.isInteger(rounded)) return String(rounded);
+      return rounded.toFixed(2).replace('.', ',');
+    }
+
+    function calculateProportionalDays(startYear, anniversaryDay, refDateISO) {
+      const startMonth = 7; // August (0-indexed)
+      const startDate = new Date(startYear, startMonth, anniversaryDay, 12, 0, 0);
+      const refDate = new Date(refDateISO + 'T12:00:00');
+
+      if (refDate <= startDate) {
+        return {
+          days: 0,
+          fullMonths: 0,
+          extraDays: 0,
+          startISO: `${startYear}-08-${String(anniversaryDay).padStart(2, '0')}`,
+          capped: false
+        };
+      }
+
+      let fullMonths = (refDate.getFullYear() - startDate.getFullYear()) * 12 + (refDate.getMonth() - startDate.getMonth());
+      let anchor = new Date(startDate.getFullYear(), startDate.getMonth() + fullMonths, anniversaryDay, 12, 0, 0);
+
+      if (anchor.getMonth() !== ((startDate.getMonth() + fullMonths) % 12 + 12) % 12) {
+        anchor = new Date(startDate.getFullYear(), startDate.getMonth() + fullMonths + 1, 0, 12, 0, 0);
+      }
+
+      if (anchor > refDate) {
+        fullMonths--;
+        anchor = new Date(startDate.getFullYear(), startDate.getMonth() + fullMonths, anniversaryDay, 12, 0, 0);
+        if (anchor.getMonth() !== ((startDate.getMonth() + fullMonths) % 12 + 12) % 12) {
+          anchor = new Date(startDate.getFullYear(), startDate.getMonth() + fullMonths + 1, 0, 12, 0, 0);
+        }
+      }
+
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const extraDays = Math.max(0, Math.round((refDate - anchor) / msPerDay));
+
+      const rawDays = (fullMonths * 1.25) + ((extraDays / 30) * 1.25);
+      const capped = rawDays >= 15;
+      const finalDays = Math.min(15, Math.round((rawDays + Number.EPSILON) * 100) / 100);
+
+      return {
+        days: finalDays,
+        fullMonths,
+        extraDays,
+        startISO: `${startYear}-08-${String(anniversaryDay).padStart(2, '0')}`,
+        capped
+      };
+    }
+
+    // =========================================================================
+    // 3. STATE PERSISTENCE, BIDIRECTIONAL CLOUD SYNC & FIFO ENGINE
+    // =========================================================================
+    function applyTheme() {
+      const isDark = Boolean(state.settings.darkMode);
+      const sun = document.getElementById('sunIcon');
+      const moon = document.getElementById('moonIcon');
+      if (isDark) {
+        document.documentElement.classList.add('dark');
+        if (sun) sun.classList.remove('hidden');
+        if (moon) moon.classList.add('hidden');
+      } else {
+        document.documentElement.classList.remove('dark');
+        if (sun) sun.classList.add('hidden');
+        if (moon) moon.classList.remove('hidden');
+      }
+    }
+
+    function toggleDarkMode() {
+      state.settings.darkMode = !state.settings.darkMode;
+      applyTheme();
+      saveState();
+    }
+
+    function applyParsedState(parsed) {
+      if (!parsed || !Array.isArray(parsed.periods) || !Array.isArray(parsed.vacations)) {
+        return false;
+      }
+      state = {
+        periods: parsed.periods,
+        vacations: parsed.vacations,
+        settings: {
+          anniversaryDay: parsed.settings?.anniversaryDay || 1,
+          customRefDate: parsed.settings?.customRefDate || null,
+          includeProportionalInTotal: parsed.settings?.includeProportionalInTotal !== undefined
+            ? parsed.settings.includeProportionalInTotal
+            : true,
+          darkMode: Boolean(parsed.settings?.darkMode)
+        }
+      };
+      applyTheme();
+      return true;
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (applyParsedState(parsed)) {
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('Error reading localStorage:', e);
+      }
+      state = {
+        periods: JSON.parse(JSON.stringify(DEFAULT_PERIODS)),
+        vacations: JSON.parse(JSON.stringify(DEFAULT_VACATIONS)),
+        settings: {
+          anniversaryDay: 1,
+          customRefDate: null,
+          includeProportionalInTotal: true,
+          darkMode: false
+        }
+      };
+      applyTheme();
+      saveState(false);
+    }
+
+    let syncTimer = null;
+    let syncInFlight = false;
+    let syncPending = false;
+
+    const SYNC_STYLES = {
+      idle:    { bg: '#475569', icon: '○', label: 'Sin sincronizar' },
+      syncing: { bg: '#0284c7', icon: '↻', label: 'Sincronizando…' },
+      ok:      { bg: '#047857', icon: '✓', label: 'Sincronizado' },
+      error:   { bg: '#e11d48', icon: '!', label: 'Error de sincronización' }
+    };
+
+    function setSyncBadge(status, detail) {
+      const badge = document.getElementById('syncBadge');
+      if (!badge) return;
+      const s = SYNC_STYLES[status];
+      badge.style.background = s.bg;
+      badge.textContent = `${s.icon} ${s.label}${detail ? ' · ' + detail : ''}`;
+    }
+
+    function syncNow() {
+      clearTimeout(syncTimer);
+      syncToSheet();
+    }
+
+    function scheduleSync() {
+      if (!SYNC_URL) return;
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(syncToSheet, SYNC_DEBOUNCE_MS);
+    }
+
+    async function loadFromSheet(manual = false) {
+      if (!SYNC_URL) return;
+      setSyncBadge('syncing', 'leyendo nube');
+      try {
+        const res = await fetch(`${SYNC_URL}?action=get&t=${Date.now()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const remoteState = data?.state || (Array.isArray(data?.periods) ? data : null);
+        if (remoteState && applyParsedState(remoteState)) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          initControlBar();
+          renderAll();
+          const time = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+          setSyncBadge('ok', time);
+          if (manual) showToast('Datos descargados desde Google Sheets.', 'success');
+        } else {
+          setSyncBadge('idle', 'sin cambios remotos');
+          if (manual) showToast('No se encontró un estado guardado en Google Sheets (o tu Apps Script solo acepta POST).', 'error');
+        }
+      } catch (err) {
+        console.warn('Lectura inicial desde Google Sheets no disponible:', err);
+        setSyncBadge('idle');
+        if (manual) showToast('Tu endpoint de Apps Script no respondió al GET; usa "Sincronizar ahora" para subir tus datos.', 'error');
+      }
+    }
+
+    async function syncToSheet() {
+      if (syncInFlight) {
+        syncPending = true;
+        return;
+      }
+      syncInFlight = true;
+      setSyncBadge('syncing');
+      const btn = document.getElementById('syncNowBtn');
+      if (btn) { btn.disabled = true; btn.style.opacity = '0.6'; }
+      try {
+        const payload = {
+          source: 'control-vacaciones-maqpack',
+          savedAt: new Date().toISOString(),
+          state: state
+        };
+        const res = await fetch(SYNC_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        const time = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+        setSyncBadge('ok', time);
+        showToast('Datos sincronizados con Google Sheets.', 'success');
+      } catch (err) {
+        console.error('Error de sincronización:', err);
+        setSyncBadge('error');
+        showToast('No se pudo sincronizar con Google Sheets. Tus datos siguen guardados en este navegador.', 'error');
+      } finally {
+        syncInFlight = false;
+        if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+        if (syncPending) {
+          syncPending = false;
+          scheduleSync();
+        }
+      }
+    }
+
+    function saveState(shouldSync = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('No se pudo guardar en almacenamiento local.', 'error');
+        return;
+      }
+      if (shouldSync) {
+        setSyncBadge('syncing', 'pendiente');
+        scheduleSync();
+      }
+    }
+
+    function computeFIFO() {
+      const todayISO = getTodayISO();
+      const activeRefDate = state.settings.customRefDate || todayISO;
+      const annivDay = Number(state.settings.anniversaryDay) || 1;
+
+      let proportionalMeta = null;
+
+      const periodResults = state.periods.map(p => {
+        let earnedDays = Number(p.earned);
+        let propInfo = null;
+
+        if (p.isCurrentProportional) {
+          propInfo = calculateProportionalDays(p.startYear || 2026, annivDay, activeRefDate);
+          earnedDays = propInfo.days;
+          proportionalMeta = {
+            ...propInfo,
+            periodLabel: p.label
+          };
+        }
+
+        return {
+          ...p,
+          earned: earnedDays,
+          propInfo,
+          used: 0,
+          remaining: earnedDays,
+          allocations: []
+        };
+      });
+
+      const sortedVacations = [...state.vacations].sort((a, b) => a.sortDate.localeCompare(b.sortDate));
+
+      const vacationResults = sortedVacations.map(vac => {
+        let daysToAllocate = Number(vac.days);
+        const periodBreakdown = [];
+
+        for (let i = 0; i < periodResults.length && daysToAllocate > 0; i++) {
+          const p = periodResults[i];
+          if (p.remaining > 0.0001) {
+            const take = Math.min(p.remaining, daysToAllocate);
+            const cleanTake = Math.round((take + Number.EPSILON) * 100) / 100;
+            p.remaining = Math.max(0, Math.round(((p.remaining - cleanTake) + Number.EPSILON) * 100) / 100);
+            p.used = Math.round(((p.used + cleanTake) + Number.EPSILON) * 100) / 100;
+            daysToAllocate = Math.max(0, Math.round(((daysToAllocate - cleanTake) + Number.EPSILON) * 100) / 100);
+
+            p.allocations.push({
+              vacationId: vac.id,
+              destination: vac.destination,
+              dateLabel: vac.dateLabel,
+              days: cleanTake
+            });
+
+            periodBreakdown.push({
+              periodId: p.id,
+              periodLabel: p.label,
+              days: cleanTake
+            });
+          }
+        }
+
+        return {
+          ...vac,
+          periodBreakdown,
+          unallocatedDays: daysToAllocate
+        };
+      });
+
+      const closedPeriods = periodResults.filter(p => !p.isCurrentProportional);
+      const currentPropPeriod = periodResults.find(p => p.isCurrentProportional);
+
+      const consolidatedRemaining = Math.round((closedPeriods.reduce((acc, p) => acc + p.remaining, 0) + Number.EPSILON) * 100) / 100;
+      const proportionalEarned = currentPropPeriod ? currentPropPeriod.earned : 0;
+      const proportionalRemaining = currentPropPeriod ? currentPropPeriod.remaining : 0;
+
+      const totalEarned = Math.round((periodResults.reduce((acc, p) => acc + p.earned, 0) + Number.EPSILON) * 100) / 100;
+      const totalUsed = Math.round((sortedVacations.reduce((acc, v) => acc + Number(v.days), 0) + Number.EPSILON) * 100) / 100;
+      const totalAccumulatedToday = Math.round(((totalEarned - totalUsed) + Number.EPSILON) * 100) / 100;
+
+      return {
+        periods: periodResults,
+        closedPeriods,
+        currentPropPeriod,
+        proportionalMeta,
+        vacations: vacationResults,
+        consolidatedRemaining,
+        proportionalEarned,
+        proportionalRemaining,
+        totalEarned,
+        totalUsed,
+        totalAccumulatedToday,
+        activeRefDate,
+        isCustomDate: Boolean(state.settings.customRefDate && state.settings.customRefDate !== todayISO)
+      };
+    }
+
+    // =========================================================================
+    // 4. UI RENDERING & SETTINGS CONTROLS
+    // =========================================================================
+    function initControlBar() {
+      const select = document.getElementById('anniversaryDaySelect');
+      select.innerHTML = '';
+      for (let d = 1; d <= 31; d++) {
+        const opt = document.createElement('option');
+        opt.value = d;
+        opt.textContent = `${d} de agosto`;
+        if (d === Number(state.settings.anniversaryDay)) opt.selected = true;
+        select.appendChild(opt);
+      }
+
+      const refInput = document.getElementById('referenceDateInput');
+      refInput.value = state.settings.customRefDate || getTodayISO();
+
+      const toggle = document.getElementById('includeProportionalToggle');
+      toggle.checked = Boolean(state.settings.includeProportionalInTotal);
+    }
+
+    function updateSettingsFromControls() {
+      const annivDay = parseInt(document.getElementById('anniversaryDaySelect').value, 10) || 1;
+      const refVal = document.getElementById('referenceDateInput').value;
+      const includeProp = document.getElementById('includeProportionalToggle').checked;
+      const todayISO = getTodayISO();
+
+      state.settings.anniversaryDay = annivDay;
+      state.settings.customRefDate = (refVal && refVal !== todayISO) ? refVal : null;
+      state.settings.includeProportionalInTotal = includeProp;
+
+      saveState();
+      renderAll();
+    }
+
+    function resetReferenceDateToToday() {
+      state.settings.customRefDate = null;
+      document.getElementById('referenceDateInput').value = getTodayISO();
+      saveState();
+      renderAll();
+      showToast('Fecha de corte restablecida a hoy.', 'success');
+    }
+
+    function renderAll() {
+      const fifo = computeFIFO();
+
+      const modeBadge = document.getElementById('refDateModeBadge');
+      const resetTodayBtn = document.getElementById('resetTodayBtn');
+      const propFormulaEl = document.getElementById('proportionalFormulaDetail');
+
+      if (fifo.isCustomDate) {
+        modeBadge.textContent = 'Simulación Proyectada';
+        modeBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300';
+        resetTodayBtn.classList.remove('hidden');
+      } else {
+        modeBadge.textContent = 'Hoy (Automático)';
+        modeBadge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300';
+        resetTodayBtn.classList.add('hidden');
+      }
+
+      if (fifo.proportionalMeta) {
+        const pm = fifo.proportionalMeta;
+        const startFmt = formatDisplayDate(pm.startISO);
+        const endFmt = formatDisplayDate(fifo.activeRefDate);
+        propFormulaEl.innerHTML = `Desde <strong>${startFmt}</strong> al <strong>${endFmt}</strong>: <strong>${pm.fullMonths} ${pm.fullMonths === 1 ? 'mes' : 'meses'}</strong> y <strong>${pm.extraDays} ${pm.extraDays === 1 ? 'día' : 'días'}</strong> × 1,25 = <strong>${formatSpanishNumber(pm.days)} días</strong> proporcionales${pm.capped ? ' (tope anual 15 d.)' : ''}.`;
+      }
+
+      // KPI 1: Saldo Consolidado
+      document.getElementById('kpiConsolidated').textContent = formatSpanishNumber(fifo.consolidatedRemaining);
+      const activeClosed = fifo.closedPeriods.filter(p => p.remaining > 0);
+      if (activeClosed.length > 0) {
+        document.getElementById('kpiConsolidatedBreakdown').textContent = activeClosed
+          .map(p => `${formatSpanishNumber(p.remaining)} d. (${p.label.replace(/Ago\s*/g, '')})`)
+          .join(' + ');
+      } else {
+        document.getElementById('kpiConsolidatedBreakdown').textContent = 'Periodos cerrados en 0';
+      }
+
+      // KPI 2: Proporcional
+      const propWholeDays = Math.floor(fifo.proportionalRemaining);
+      document.getElementById('kpiProportional').textContent = `+${formatSpanishNumber(fifo.proportionalRemaining)}`;
+      document.getElementById('kpiProportionalSub').textContent = `${propWholeDays} ${propWholeDays === 1 ? 'entero devengado' : 'enteros devengados'} al ${formatDisplayDate(fifo.activeRefDate)}`;
+
+      // KPI 3: Total Acumulado
+      const includeProp = state.settings.includeProportionalInTotal;
+      const displayedTotal = includeProp ? fifo.totalAccumulatedToday : fifo.consolidatedRemaining;
+      const displayedWhole = Math.floor(Math.max(0, displayedTotal));
+
+      document.getElementById('kpiTotalLabel').textContent = includeProp
+        ? (fifo.isCustomDate ? 'Total Proyectado' : 'Total Acumulado a Hoy')
+        : 'Total Solo Consolidado';
+      document.getElementById('kpiTotalAvailable').textContent = formatSpanishNumber(displayedTotal);
+
+      if (includeProp) {
+        document.getElementById('kpiTotalBreakdown').textContent = `${formatSpanishNumber(fifo.consolidatedRemaining)} cons. + ${formatSpanishNumber(fifo.proportionalRemaining)} prop. (${displayedWhole} enteros)`;
+      } else {
+        document.getElementById('kpiTotalBreakdown').textContent = `Proporcional (+${formatSpanishNumber(fifo.proportionalRemaining)} d.) excluido de suma`;
+      }
+
+      // KPI 4: Tope Legal Chile (30 días)
+      const legalMax = 30;
+      const effectiveForLegal = Math.max(0, displayedTotal);
+      const pct = Math.min(100, Math.round((effectiveForLegal / legalMax) * 100));
+      document.getElementById('kpiLegalRatio').textContent = `${formatSpanishNumber(displayedTotal)} / ${legalMax} d.`;
+      document.getElementById('kpiLegalPercent').textContent = `${pct}%`;
+      document.getElementById('kpiUsedInline').textContent = formatSpanishNumber(fifo.totalUsed);
+
+      const bar = document.getElementById('legalProgressBar');
+      const badge = document.getElementById('legalBadge');
+      bar.style.width = `${pct}%`;
+
+      if (displayedTotal > 30) {
+        bar.className = 'bg-rose-500 h-2.5 rounded-full transition-all duration-300';
+        badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800';
+        badge.textContent = 'Excede tope';
+      } else if (displayedTotal >= 24) {
+        bar.className = 'bg-amber-500 h-2.5 rounded-full transition-all duration-300';
+        badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800';
+        badge.textContent = 'Cerca del límite';
+      } else {
+        bar.className = 'bg-emerald-500 h-2.5 rounded-full transition-all duration-300';
+        badge.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800';
+        badge.textContent = 'Saludable';
+      }
+
+      document.getElementById('tabHistoryCount').textContent = fifo.vacations.length;
+
+      renderFifoViews(fifo);
+      renderHistoryTable(fifo);
+      document.getElementById('plainTextPreview').textContent = generatePlainTextSummary(fifo);
+    }
+
+    function renderFifoViews(fifo) {
+      const tbody = document.getElementById('fifoTableBody');
+      const tfoot = document.getElementById('fifoTableFoot');
+      const mobileContainer = document.getElementById('fifoMobileCards');
+      const filterVal = document.getElementById('periodFilterSelect')?.value || 'all';
+
+      tbody.innerHTML = '';
+      mobileContainer.innerHTML = '';
+
+      const filteredPeriods = fifo.periods.filter(p => {
+        if (filterVal === 'available') return p.remaining > 0.0001;
+        if (filterVal === 'exhausted') return p.remaining <= 0.0001 && !p.isCurrentProportional;
+        if (filterVal === 'current') return Boolean(p.isCurrentProportional);
+        return true;
+      });
+
+      filteredPeriods.forEach((p) => {
+        const isZero = p.remaining <= 0.0001;
+        const isProp = Boolean(p.isCurrentProportional);
+
+        let badgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800 font-bold';
+        let statusPill = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Disponible</span>';
+
+        if (isZero) {
+          badgeClass = 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+          statusPill = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">Agotado</span>';
+        } else if (isProp) {
+          badgeClass = 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:border-sky-800 font-bold';
+          statusPill = '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300">En curso (Prop.)</span>';
+        }
+
+        const allocationsHtml = p.allocations.length > 0
+          ? `<ul class="space-y-1">
+              ${p.allocations.map(a => `
+                <li class="flex items-center justify-between gap-2 text-xs bg-slate-50 dark:bg-slate-800/80 px-2.5 py-1.5 rounded-lg border border-slate-100 dark:border-slate-700">
+                  <span class="text-slate-700 dark:text-slate-200"><strong class="text-slatecorp-700 dark:text-emerald-400">${formatSpanishNumber(a.days)} ${a.days === 1 ? 'día' : 'días'}:</strong> ${escapeHtml(a.dateLabel)} (${escapeHtml(a.destination)})</span>
+                </li>
+              `).join('')}
+            </ul>`
+          : `<span class="text-xs italic text-slate-400">${isProp ? `Acumulando al ${formatDisplayDate(fifo.activeRefDate)} (sin descuentos)` : 'Ningún día descontado aún'}</span>`;
+
+        const tr = document.createElement('tr');
+        tr.className = isProp
+          ? 'bg-sky-50/40 dark:bg-sky-950/25 hover:bg-sky-50/80 transition'
+          : (isZero ? 'bg-slate-50/40 dark:bg-slate-900/50 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition' : 'bg-white dark:bg-slate-900 hover:bg-emerald-50/20 transition');
+
+        const isBasePeriod = DEFAULT_PERIODS.some(dp => dp.id === p.id);
+
+        tr.innerHTML = `
+          <td class="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-900 dark:text-white">${escapeHtml(p.label)}</td>
+          <td class="py-3.5 px-4 text-center whitespace-nowrap">${statusPill}</td>
+          <td class="py-3.5 px-4 text-center font-medium text-slate-700 dark:text-slate-200">${formatSpanishNumber(p.earned)}</td>
+          <td class="py-3.5 px-4">${allocationsHtml}</td>
+          <td class="py-3.5 px-4 text-center font-medium text-slate-600 dark:text-slate-300">${formatSpanishNumber(p.used)}</td>
+          <td class="py-3.5 px-4 text-center">
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs border ${badgeClass}">
+              ${formatSpanishNumber(p.remaining)} ${p.remaining === 1 ? 'día' : 'días'}
+            </span>
+          </td>
+          <td class="py-3.5 px-4 text-right">
+            ${!isBasePeriod ? `
+              <button type="button" onclick="confirmDeletePeriod('${p.id}')" title="Eliminar periodo" class="text-rose-500 hover:text-rose-700 p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            ` : `<span class="text-[11px] text-slate-400">${isProp ? 'Activo' : 'Base'}</span>`}
+          </td>
+        `;
+        tbody.appendChild(tr);
+
+        const card = document.createElement('div');
+        card.className = `rounded-xl border p-4 space-y-3 ${isProp ? 'bg-sky-50/40 dark:bg-sky-950/20 border-sky-200 dark:border-sky-800' : (isZero ? 'bg-slate-50/70 dark:bg-slate-900 border-slate-200 dark:border-slate-800' : 'bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-800')}`;
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h4 class="text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(p.label)}</h4>
+                ${statusPill}
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Ganados: ${formatSpanishNumber(p.earned)} d. • Usados: ${formatSpanishNumber(p.used)} d.</p>
+            </div>
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs border shrink-0 ${badgeClass}">
+              Saldo: ${formatSpanishNumber(p.remaining)} d.
+            </span>
+          </div>
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+            ${allocationsHtml}
+          </div>
+        `;
+        mobileContainer.appendChild(card);
+      });
+
+      tfoot.innerHTML = `
+        <tr>
+          <td class="py-3.5 px-4">TOTAL AL ${formatDisplayDate(fifo.activeRefDate)}</td>
+          <td class="py-3.5 px-4 text-center text-xs font-normal text-slate-500 dark:text-slate-400">${fifo.periods.length} periodos</td>
+          <td class="py-3.5 px-4 text-center">${formatSpanishNumber(fifo.totalEarned)} d.</td>
+          <td class="py-3.5 px-4 text-xs font-normal text-slate-600 dark:text-slate-300">
+            Consolidado: <strong>${formatSpanishNumber(fifo.consolidatedRemaining)} d.</strong> + Proporcional 26-27: <strong>+${formatSpanishNumber(fifo.proportionalRemaining)} d.</strong>
+          </td>
+          <td class="py-3.5 px-4 text-center">${formatSpanishNumber(fifo.totalUsed)} d.</td>
+          <td class="py-3.5 px-4 text-center">
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white">
+              ${formatSpanishNumber(fifo.totalAccumulatedToday)} disp.
+            </span>
+          </td>
+          <td></td>
+        </tr>
+      `;
+    }
+
+    function renderHistoryTable(fifo) {
+      const tbody = document.getElementById('historyTableBody');
+      const query = (document.getElementById('historySearchInput')?.value || '').trim().toLowerCase();
+      tbody.innerHTML = '';
+
+      const filtered = fifo.vacations.filter(v => {
+        if (!query) return true;
+        return v.destination.toLowerCase().includes(query) || v.dateLabel.toLowerCase().includes(query);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="py-8 text-center text-sm text-slate-400">
+              No se encontraron descansos con ese criterio.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      filtered.forEach((v, idx) => {
+        const periodTags = v.periodBreakdown.map(pb =>
+          `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slatecorp-50 dark:bg-slate-800 text-slatecorp-700 dark:text-emerald-300 border border-slatecorp-100 dark:border-slate-700 mr-1 mb-1">
+            ${formatSpanishNumber(pb.days)} d. → ${escapeHtml(pb.periodLabel.replace(/Ago\s*/g, ''))}
+          </span>`
+        ).join('');
+
+        const unallocatedTag = v.unallocatedDays > 0
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-100 text-rose-700">
+              +${formatSpanishNumber(v.unallocatedDays)} d. sin periodo ganado
+            </span>`
+          : '';
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
+        tr.innerHTML = `
+          <td class="py-3 px-4 text-xs font-semibold text-slate-400">${idx + 1}</td>
+          <td class="py-3 px-4 font-medium text-slate-900 dark:text-white whitespace-nowrap">${escapeHtml(v.dateLabel)}</td>
+          <td class="py-3 px-4 text-slate-700 dark:text-slate-200">${escapeHtml(v.destination)}</td>
+          <td class="py-3 px-4 text-center">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+              ${v.days} ${Number(v.days) === 1 ? 'día' : 'días'}
+            </span>
+          </td>
+          <td class="py-3 px-4">${periodTags}${unallocatedTag}</td>
+          <td class="py-3 px-4 text-right whitespace-nowrap">
+            <button type="button" onclick="openEditVacationModal('${v.id}')" title="Editar" class="text-slatecorp-700 dark:text-emerald-400 hover:bg-slatecorp-50 dark:hover:bg-slate-800 p-1.5 rounded-lg transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+              </svg>
+            </button>
+            <button type="button" onclick="confirmDeleteVacation('${v.id}')" title="Eliminar" class="text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950 p-1.5 rounded-lg transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================================
+    // 5. TABS & MODALS LOGIC
+    // =========================================================================
+    function switchTab(tabName) {
+      ['fifo', 'history', 'tools'].forEach(t => {
+        const view = document.getElementById(`view-${t}`);
+        const btn = document.getElementById(`tab-${t}`);
+        if (t === tabName) {
+          view.classList.remove('hidden');
+          btn.classList.add('tab-active');
+          btn.classList.remove('text-slate-500', 'dark:text-slate-400');
+        } else {
+          view.classList.add('hidden');
+          btn.classList.remove('tab-active');
+          btn.classList.add('text-slate-500', 'dark:text-slate-400');
+        }
+      });
+    }
+
+    function openNewVacationModal(prefill = null) {
+      document.getElementById('vacationModalTitle').textContent = 'Registrar Descanso o Viaje';
+      document.getElementById('vacEditId').value = '';
+      document.getElementById('vacStartDate').value = prefill?.startDate || '';
+      document.getElementById('vacEndDate').value = prefill?.endDate || '';
+      document.getElementById('vacDateLabel').value = prefill?.dateLabel || '';
+      document.getElementById('vacDays').value = prefill?.days || '';
+      document.getElementById('vacDestination').value = '';
+      document.getElementById('vacSortDate').value = prefill?.startDate || getTodayISO();
+      document.getElementById('modalHolidayHint').classList.add('hidden');
+      document.getElementById('vacationModal').classList.remove('hidden');
+    }
+
+    function openEditVacationModal(id) {
+      const vac = state.vacations.find(v => v.id === id);
+      if (!vac) return;
+      document.getElementById('vacationModalTitle').textContent = 'Editar Descanso o Viaje';
+      document.getElementById('vacEditId').value = vac.id;
+      document.getElementById('vacStartDate').value = vac.sortDate || '';
+      document.getElementById('vacEndDate').value = vac.endDate || '';
+      document.getElementById('vacDateLabel').value = vac.dateLabel;
+      document.getElementById('vacDays').value = vac.days;
+      document.getElementById('vacDestination').value = vac.destination;
+      document.getElementById('vacSortDate').value = vac.sortDate;
+      document.getElementById('modalHolidayHint').classList.add('hidden');
+      document.getElementById('vacationModal').classList.remove('hidden');
+    }
+
+    function closeVacationModal() {
+      document.getElementById('vacationModal').classList.add('hidden');
+    }
+
+    function calculateModalDates() {
+      const startStr = document.getElementById('vacStartDate').value;
+      const endStr = document.getElementById('vacEndDate').value;
+      const hintEl = document.getElementById('modalHolidayHint');
+
+      if (!startStr || !endStr) return;
+      const res = calculateChileBusinessDays(startStr, endStr);
+      if (!res) return;
+
+      if (res.error) {
+        hintEl.textContent = res.error;
+        hintEl.className = 'text-xs text-rose-600 font-medium';
+        hintEl.classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('vacDays').value = res.businessDays;
+      document.getElementById('vacDateLabel').value = formatSpanishDateRange(startStr, endStr);
+      document.getElementById('vacSortDate').value = startStr;
+
+      let msg = `${res.totalCalendarDays} días corridos → ${res.businessDays} días hábiles (${res.weekendDays} fin de semana`;
+      if (res.holidaysFound.length > 0) {
+        const names = res.holidaysFound.map(h => h.name).join(', ');
+        msg += `, ${res.holidaysFound.length} feriado: ${names}`;
+      }
+      msg += ').';
+
+      hintEl.textContent = msg;
+      hintEl.className = 'text-xs text-emerald-700 dark:text-emerald-400 font-medium';
+      hintEl.classList.remove('hidden');
+    }
+
+    function saveVacationRecord(e) {
+      e.preventDefault();
+      const editId = document.getElementById('vacEditId').value;
+      const dateLabel = document.getElementById('vacDateLabel').value.trim();
+      const days = parseInt(document.getElementById('vacDays').value, 10);
+      const destination = document.getElementById('vacDestination').value.trim();
+      const sortDate = document.getElementById('vacSortDate').value;
+      const endDateInput = document.getElementById('vacEndDate').value;
+
+      if (!dateLabel || isNaN(days) || days < 1 || !destination || !sortDate) {
+        showToast('Completa todos los campos requeridos.', 'error');
+        return;
+      }
+
+      if (editId) {
+        const idx = state.vacations.findIndex(v => v.id === editId);
+        if (idx !== -1) {
+          state.vacations[idx] = {
+            ...state.vacations[idx],
+            dateLabel,
+            days,
+            destination,
+            sortDate,
+            endDate: endDateInput || state.vacations[idx].endDate || sortDate
+          };
+          showToast('Registro actualizado y saldos FIFO recalculados.', 'success');
+        }
+      } else {
+        state.vacations.push({
+          id: 'v_' + Date.now(),
+          dateLabel,
+          days,
+          destination,
+          sortDate,
+          endDate: endDateInput || sortDate,
+          backupRef: 'Registro App',
+          notes: 'Agregado en sistema'
+        });
+        showToast(`Registrado: ${days} días hábiles (${destination}).`, 'success');
+      }
+
+      saveState();
+      renderAll();
+      closeVacationModal();
+    }
+
+    function confirmDeleteVacation(id) {
+      const vac = state.vacations.find(v => v.id === id);
+      if (!vac) return;
+      openConfirmModal(
+        'Eliminar descanso',
+        `¿Deseas eliminar "${vac.destination}" (${vac.days} días)? Los saldos FIFO se recalcularán automáticamente.`,
+        () => {
+          state.vacations = state.vacations.filter(v => v.id !== id);
+          saveState();
+          renderAll();
+          showToast('Descanso eliminado correctamente.', 'success');
+        }
+      );
+    }
+
+    function openNewPeriodModal() {
+      const closedOrStandard = state.periods.filter(p => !p.isCurrentProportional);
+      const lastPeriod = closedOrStandard[closedOrStandard.length - 1];
+      let suggested = 'Ago 2027 – Ago 2028';
+      if (lastPeriod) {
+        const match = lastPeriod.label.match(/(\d{4})\s*[–-]\s*(\d{4})/);
+        if (match) {
+          const nextStart = parseInt(match[2], 10) + 1;
+          suggested = `Ago ${nextStart} – Ago ${nextStart + 1}`;
+        }
+      }
+      document.getElementById('newPeriodLabel').value = suggested;
+      document.getElementById('newPeriodDays').value = 15;
+      document.getElementById('periodModal').classList.remove('hidden');
+    }
+
+    function closePeriodModal() {
+      document.getElementById('periodModal').classList.add('hidden');
+    }
+
+    function saveNewPeriod(e) {
+      e.preventDefault();
+      const label = document.getElementById('newPeriodLabel').value.trim();
+      const earned = parseInt(document.getElementById('newPeriodDays').value, 10);
+      if (!label || isNaN(earned) || earned < 1) return;
+
+      state.periods.push({
+        id: 'p_' + Date.now(),
+        label,
+        earned,
+        isCurrentProportional: false
+      });
+      saveState();
+      renderAll();
+      closePeriodModal();
+      showToast(`Periodo "${label}" (+${earned} días) agregado.`, 'success');
+    }
+
+    function confirmDeletePeriod(id) {
+      const p = state.periods.find(item => item.id === id);
+      if (!p) return;
+      openConfirmModal(
+        'Eliminar periodo laboral',
+        `¿Deseas eliminar el periodo "${p.label}"?`,
+        () => {
+          state.periods = state.periods.filter(item => item.id !== id);
+          saveState();
+          renderAll();
+          showToast('Periodo laboral eliminado.', 'success');
+        }
+      );
+    }
+
+    let pendingConfirmCallback = null;
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      pendingConfirmCallback = onConfirm;
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      pendingConfirmCallback = null;
+    }
+
+    document.getElementById('confirmActionBtn').addEventListener('click', () => {
+      if (typeof pendingConfirmCallback === 'function') {
+        pendingConfirmCallback();
+      }
+      closeConfirmModal();
+    });
+
+    function openResetConfirmModal() {
+      openConfirmModal(
+        'Restaurar datos base',
+        'Se restablecerán los 5 periodos cerrados (75 d.), el periodo proporcional 26–27 y los 10 registros base (61 d. usados). ¿Continuar?',
+        () => {
+          state = {
+            periods: JSON.parse(JSON.stringify(DEFAULT_PERIODS)),
+            vacations: JSON.parse(JSON.stringify(DEFAULT_VACATIONS)),
+            settings: {
+              anniversaryDay: 1,
+              customRefDate: null,
+              includeProportionalInTotal: true,
+              darkMode: state.settings.darkMode
+            }
+          };
+          saveState();
+          initControlBar();
+          renderAll();
+          showToast('Datos base de Maqpack restaurados.', 'success');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 6. SIMULATOR, CLIPBOARD, CSV, JSON & EXECUTIVE PDF GENERATOR
+    // =========================================================================
+    let lastSimData = null;
+
+    function runSimulator() {
+      const startStr = document.getElementById('simStartDate').value;
+      const endStr = document.getElementById('simEndDate').value;
+      const daysEl = document.getElementById('simBusinessDays');
+      const detailsEl = document.getElementById('simDetails');
+      const actionWrap = document.getElementById('simActionWrapper');
+
+      if (!startStr || !endStr) return;
+      const res = calculateChileBusinessDays(startStr, endStr);
+      if (!res) return;
+
+      if (res.error) {
+        daysEl.textContent = '—';
+        detailsEl.innerHTML = `<span class="text-rose-600 font-medium">${res.error}</span>`;
+        actionWrap.classList.add('hidden');
+        lastSimData = null;
+        return;
+      }
+
+      daysEl.textContent = `${res.businessDays} ${res.businessDays === 1 ? 'día' : 'días'}`;
+      let html = `
+        <div>• Días corridos totales: <strong>${res.totalCalendarDays}</strong></div>
+        <div>• Sábados y domingos descontados: <strong>${res.weekendDays}</strong></div>
+      `;
+      if (res.holidaysFound.length > 0) {
+        const list = res.holidaysFound.map(h => `${h.date} (${h.name})`).join(', ');
+        html += `<div class="text-emerald-600 dark:text-emerald-400 font-medium">• Feriados legales descontados (${res.holidaysFound.length}): ${list}</div>`;
+      } else {
+        html += `<div>• Feriados legales en el rango: <strong>Ninguno</strong></div>`;
+      }
+      detailsEl.innerHTML = html;
+
+      if (res.businessDays > 0) {
+        lastSimData = {
+          startDate: startStr,
+          endDate: endStr,
+          days: res.businessDays,
+          dateLabel: formatSpanishDateRange(startStr, endStr)
+        };
+        actionWrap.classList.remove('hidden');
+      } else {
+        actionWrap.classList.add('hidden');
+      }
+    }
+
+    function transferSimulatorToModal() {
+      if (!lastSimData) return;
+      openNewVacationModal(lastSimData);
+    }
+
+    function generatePlainTextSummary(fifo) {
+      const lines = [
+        'VACACIONES MAQPACK LTDA.',
+        'Titular: Carlos Enrique Solorzano Betancourt',
+        `Fecha de corte: ${formatDisplayDate(fifo.activeRefDate)}`,
+        '----------------------------------------'
+      ];
+
+      fifo.periods.forEach(p => {
+        const suffix = p.isCurrentProportional ? ' [En curso - Proporcional]' : '';
+        if (p.allocations.length === 0) {
+          lines.push(`${p.label}${suffix}: ${formatSpanishNumber(p.earned)} días (sin descuentos) = ${formatSpanishNumber(p.remaining)} días`);
+        } else {
+          const steps = p.allocations
+            .map(a => `- ${formatSpanishNumber(a.days)} d. (${a.dateLabel}, ${a.destination})`)
+            .join(' ');
+          lines.push(`${p.label}${suffix}: ${formatSpanishNumber(p.earned)} días ${steps} = ${formatSpanishNumber(p.remaining)} días`);
+        }
+      });
+
+      lines.push('----------------------------------------');
+      lines.push(`Saldo consolidado periodos cerrados: ${formatSpanishNumber(fifo.consolidatedRemaining)} días`);
+      lines.push(`Proporcional periodo actual (26-27): +${formatSpanishNumber(fifo.proportionalRemaining)} días`);
+      lines.push(`TOTAL ACUMULADO AL ${formatDisplayDate(fifo.activeRefDate)}: ${formatSpanishNumber(fifo.totalAccumulatedToday)} días hábiles (${Math.floor(Math.max(0, fifo.totalAccumulatedToday))} enteros)`);
+      return lines.join('\n');
+    }
+
+    function copySummaryToClipboard() {
+      const fifo = computeFIFO();
+      const text = generatePlainTextSummary(fifo);
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Resumen copiado al portapapeles.', 'success');
+      } catch (err) {
+        showToast('No se pudo copiar automáticamente.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function exportCSV() {
+      const fifo = computeFIFO();
+      const headers = ['Orden', 'Fechas', 'Destino_Motivo', 'Dias_Habiles', 'Periodos_Imputados'];
+      const rows = fifo.vacations.map((v, i) => {
+        const periodsStr = v.periodBreakdown.map(pb => `${pb.days}d (${pb.periodLabel})`).join(' + ');
+        return [
+          i + 1,
+          `"${v.dateLabel.replace(/"/g, '""')}"`,
+          `"${v.destination.replace(/"/g, '""')}"`,
+          v.days,
+          `"${periodsStr.replace(/"/g, '""')}"`
+        ].join(',');
+      });
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Vacaciones_Maqpack_Carlos_Solorzano.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('Archivo CSV descargado.', 'success');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Respaldo_Vacaciones_Maqpack.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      showToast('Respaldo JSON descargado.', 'success');
+    }
+
+    // =========================================================================
+    // 6B. DYNAMIC EXECUTIVE PDF GENERATOR (Letter Portrait Layout)
+    // =========================================================================
+    let currentPreviewBlobUrl = null;
+
+    function formatPdfTwoDecimals(num) {
+      const rounded = Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+      return rounded.toFixed(2).replace('.', ',');
+    }
+
+    function getGenerationTimestamp() {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+    }
+
+    function buildExecutivePdfDocument() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        return null;
+      }
+
+      const fifo = computeFIFO();
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+
+      if (typeof doc.autoTable !== 'function') {
+        return null;
+      }
+
+      const fmt = formatPdfTwoDecimals;
+      const pageW = doc.internal.pageSize.getWidth();   // 215.9 mm
+      const pageH = doc.internal.pageSize.getHeight();  // 279.4 mm
+      const marginX = 16;
+      const contentW = pageW - marginX * 2;
+      const bottomLimit = pageH - 26;
+      const cutoff = formatDisplayDate(fifo.activeRefDate);
+      const genTimestamp = getGenerationTimestamp();
+
+      const teal = [15, 118, 110];
+      const navy = [27, 54, 93];
+      const dark = [15, 23, 42];
+      const ink = [30, 41, 59];
+      const muted = [100, 116, 139];
+      const rule = [203, 213, 225];
+      const subtotalBg = [226, 232, 240];
+      const mintBg = [240, 253, 250];
+      const white = [255, 255, 255];
+
+      const setFont = (style, size, color) => {
+        doc.setFont('helvetica', style);
+        doc.setFontSize(size);
+        doc.setTextColor(...color);
+      };
+
+      const drawRightPair = (y, label, value) => {
+        setFont('normal', 8.5, muted);
+        const labelW = doc.getTextWidth(label);
+        setFont('bold', 8.5, ink);
+        const valueW = doc.getTextWidth(value);
+        const x = pageW - marginX - labelW - valueW;
+        setFont('normal', 8.5, muted);
+        doc.text(label, x, y);
+        setFont('bold', 8.5, ink);
+        doc.text(value, x + labelW, y);
+      };
+
+      setFont('bold', 7.8, teal);
+      doc.text('MAQPACK LTDA. • REGISTRO DE FERIADO LEGAL', marginX, 17);
+
+      setFont('bold', 18, dark);
+      doc.text('Control de Vacaciones Laborales', marginX, 26);
+
+      const titularLabel = 'Titular: ';
+      setFont('normal', 9, muted);
+      doc.text(titularLabel, marginX, 33);
+      const titularW = doc.getTextWidth(titularLabel);
+      setFont('bold', 9, ink);
+      doc.text('Carlos Enrique Solorzano Betancourt', marginX + titularW, 33);
+
+      drawRightPair(17, 'Fecha de corte: ', cutoff);
+      drawRightPair(22, 'Régimen: ', 'Código del Trabajo (Chile)');
+      drawRightPair(27, 'Imputación: ', 'Cronológica (FIFO)');
+
+      doc.setDrawColor(...rule);
+      doc.setLineWidth(0.3);
+      doc.line(marginX, 37, pageW - marginX, 37);
+
+      let curY = 45;
+
+      const sectionHeading = (text) => {
+        if (curY > bottomLimit - 35) {
+          doc.addPage();
+          curY = 20;
+        }
+        setFont('bold', 9.5, navy);
+        doc.text(text, marginX, curY);
+        doc.setDrawColor(...rule);
+        doc.setLineWidth(0.25);
+        doc.line(marginX, curY + 1.8, pageW - marginX, curY + 1.8);
+        curY += 5;
+      };
+
+      const tableStyles = {
+        font: 'helvetica',
+        fontSize: 7.6,
+        cellPadding: 1.8,
+        textColor: ink,
+        lineColor: rule,
+        lineWidth: 0.2,
+        valign: 'middle',
+        fillColor: white
+      };
+
+      const marginToCap = Math.round((30 - fifo.consolidatedRemaining + Number.EPSILON) * 100) / 100;
+      const pctCap = Math.min(100, Math.round((Math.max(0, fifo.totalAccumulatedToday) / 30) * 100));
+      const closedCount = fifo.closedPeriods.length;
+      const closedEarnedSum = fifo.closedPeriods.reduce((acc, p) => acc + Number(p.earned), 0);
+      const currentPeriod = fifo.periods.find(p => p.isCurrentProportional);
+      const currentLabel = currentPeriod ? currentPeriod.label : 'Periodo en curso';
+      const propDetail = fifo.proportionalMeta
+        ? `Devengado entre el inicio del periodo y el ${cutoff} (${fifo.proportionalMeta.fullMonths} meses y ${fifo.proportionalMeta.extraDays} días × 1,25 d./mes = ${Math.floor(fifo.proportionalRemaining)} enteros listos).`
+        : `Devengado proporcional al ${cutoff}.`;
+
+      sectionHeading('1. RESUMEN EJECUTIVO DE SALDOS');
+      doc.autoTable({
+        startY: curY + 1.5,
+        margin: { left: marginX, right: marginX, bottom: 26 },
+        head: [['Indicador de Control', 'Días Hábiles', 'Detalle y Respaldo Normativo']],
+        body: [
+          [
+            'Saldo Consolidado (Periodos Cerrados)',
+            fmt(fifo.consolidatedRemaining),
+            `${closedCount} periodos anuales cerrados con saldo disponible, tras imputar las salidas en orden cronológico (FIFO).`
+          ],
+          [
+            `Proporcional Periodo Actual\n(${currentLabel})`,
+            `+${fmt(fifo.proportionalRemaining)}`,
+            propDetail
+          ],
+          [
+            `Total Acumulado Disponible al\n${cutoff}`,
+            fmt(fifo.totalAccumulatedToday),
+            `${fmt(fifo.totalEarned)} días devengados menos ${fmt(fifo.totalUsed)} días históricos utilizados.`
+          ],
+          [
+            'Control Tope Legal de Acumulación (Art. 70)',
+            `${fmt(marginToCap)} libre`,
+            `Límite legal de 2 periodos completos (30 días hábiles). Uso actual al ${pctCap}% del tope.`
+          ]
+        ],
+        theme: 'grid',
+        styles: tableStyles,
+        headStyles: { fillColor: teal, textColor: white, fontStyle: 'bold', fontSize: 7.8 },
+        columnStyles: {
+          0: { cellWidth: 58, fontStyle: 'bold', textColor: dark },
+          1: { cellWidth: 26, halign: 'center', fontStyle: 'bold', textColor: teal },
+          2: { cellWidth: contentW - 84 }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'head' && data.column.index === 1) {
+            data.cell.styles.halign = 'center';
+          }
+        }
+      });
+
+      curY = doc.lastAutoTable.finalY + 6;
+      sectionHeading('2. DESGLOSE POR PERIODO LABORAL (IMPUTACIÓN FIFO)');
+
+      const propIdx = fifo.periods.findIndex(p => p.isCurrentProportional);
+      const fifoBody = fifo.periods.map(p => {
+        const isProp = Boolean(p.isCurrentProportional);
+        const sub = isProp ? 'En curso (Proporcional)' : 'Periodo cerrado';
+        const detail = p.allocations.length > 0
+          ? p.allocations.map(a => `• ${formatSpanishNumber(a.days)} días: ${a.dateLabel} (${a.destination})`).join('\n')
+          : (isProp ? `Acumulando al ${cutoff} (sin descuentos aplicados)` : 'Sin días descontados a la fecha');
+        return [`${p.label}\n${sub}`, fmt(p.earned), detail, fmt(p.used), fmt(p.remaining)];
+      });
+      fifoBody.push([
+        `TOTAL GENERAL AL\n${cutoff}`,
+        fmt(fifo.totalEarned),
+        `${closedCount} periodos cerrados (${fmt(closedEarnedSum)} d.) + periodo en curso (${fmt(fifo.proportionalRemaining)} d.)`,
+        fmt(fifo.totalUsed),
+        fmt(fifo.totalAccumulatedToday)
+      ]);
+      const fifoLast = fifoBody.length - 1;
+
+      doc.autoTable({
+        startY: curY + 1.5,
+        margin: { left: marginX, right: marginX, bottom: 26 },
+        head: [['Periodo Laboral', 'Ganados', 'Descansos Imputados (Orden Cronológico)', 'Usados', 'Saldo']],
+        body: fifoBody,
+        theme: 'grid',
+        styles: { ...tableStyles, fontSize: 7.4 },
+        headStyles: { fillColor: navy, textColor: white, fontStyle: 'bold', fontSize: 7.4, halign: 'center' },
+        columnStyles: {
+          0: { cellWidth: 36, fontStyle: 'bold', textColor: dark },
+          1: { cellWidth: 17, halign: 'center' },
+          2: { cellWidth: contentW - 36 - 17 - 17 - 18 },
+          3: { cellWidth: 17, halign: 'center' },
+          4: { cellWidth: 18, halign: 'center', fontStyle: 'bold' }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'head' && data.column.index === 2) {
+            data.cell.styles.halign = 'left';
+          }
+          if (data.section !== 'body') return;
+
+          const idx = data.row.index;
+          if (idx === fifoLast) {
+            data.cell.styles.fillColor = subtotalBg;
+            data.cell.styles.textColor = dark;
+            data.cell.styles.fontStyle = 'bold';
+            return;
+          }
+          if (idx === propIdx) {
+            data.cell.styles.fillColor = mintBg;
+          }
+          if (data.column.index === 4) {
+            const rem = fifo.periods[idx] ? fifo.periods[idx].remaining : 0;
+            data.cell.styles.textColor = rem > 0.0001 ? teal : muted;
+          }
+        }
+      });
+
+      curY = doc.lastAutoTable.finalY + 6;
+      sectionHeading('3. HISTORIAL CRONOLÓGICO DE SALIDAS Y DESCANSOS');
+
+      const historyBody = fifo.vacations.map((v, idx) => {
+        const periodsFmt = v.periodBreakdown.length > 0
+          ? v.periodBreakdown.map(pb => `${formatSpanishNumber(pb.days)} días: ${pb.periodLabel}`).join('\n')
+          : 'Pendiente de periodo';
+        return [String(idx + 1), v.dateLabel, v.destination, formatSpanishNumber(v.days), periodsFmt];
+      });
+      historyBody.push([
+        { content: 'TOTAL DÍAS HÁBILES UTILIZADOS', colSpan: 3, styles: { halign: 'left' } },
+        formatSpanishNumber(fifo.totalUsed),
+        `${fifo.vacations.length} salidas imputadas cronológicamente (FIFO)`
+      ]);
+      const historyLast = historyBody.length - 1;
+
+      doc.autoTable({
+        startY: curY + 1.5,
+        margin: { left: marginX, right: marginX, bottom: 26 },
+        head: [['#', 'Fechas / Rango', 'Destino o Motivo', 'Días Hábiles', 'Imputación por Periodo Laboral']],
+        body: historyBody,
+        theme: 'grid',
+        styles: tableStyles,
+        headStyles: { fillColor: navy, textColor: white, fontStyle: 'bold', fontSize: 7.4, halign: 'center' },
+        columnStyles: {
+          0: { cellWidth: 9, halign: 'center' },
+          1: { cellWidth: 34 },
+          2: { cellWidth: 44 },
+          3: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+          4: { cellWidth: contentW - 105 }
+        },
+        didParseCell: function (data) {
+          if (data.section === 'head' && (data.column.index === 2 || data.column.index === 4)) {
+            data.cell.styles.halign = 'left';
+          }
+          if (data.section !== 'body') return;
+          if (data.row.index === historyLast) {
+            data.cell.styles.fillColor = subtotalBg;
+            data.cell.styles.textColor = dark;
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      });
+
+      curY = doc.lastAutoTable.finalY + 6;
+      const meta = fifo.proportionalMeta;
+      const noteBody =
+        'El cálculo proporcional del periodo en curso aplica el factor legal de 1,25 días hábiles por cada mes completo trabajado, más la fracción diaria correspondiente' +
+        (meta
+          ? ` (${meta.fullMonths} meses y ${meta.extraDays} días al ${cutoff} = ${fmt(fifo.proportionalRemaining)} días hábiles, equivalentes a ${Math.floor(Math.max(0, fifo.proportionalRemaining))} días enteros devengados)`
+          : '') +
+        '. De conformidad con el Art. 70 del Código del Trabajo, el feriado legal no podrá acumularse por más de dos periodos completos (tope de 30 días hábiles).';
+
+      setFont('normal', 7.8, ink);
+      const noteLines = doc.splitTextToSize(noteBody, contentW - 10);
+      const noteH = 8 + noteLines.length * 3.7 + 2;
+      if (curY + noteH > bottomLimit) {
+        doc.addPage();
+        curY = 20;
+      }
+      doc.setFillColor(...mintBg);
+      doc.rect(marginX, curY, contentW, noteH, 'F');
+      doc.setFillColor(...teal);
+      doc.rect(marginX, curY, 1.2, noteH, 'F');
+      setFont('bold', 7.8, teal);
+      doc.text('Nota de criterio laboral (Dirección del Trabajo — Chile):', marginX + 4, curY + 4.8);
+      setFont('normal', 7.8, ink);
+      doc.text(noteLines, marginX + 4, curY + 8.8);
+
+      const totalPages = doc.internal.getNumberOfPages();
+      for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setDrawColor(...rule);
+        doc.setLineWidth(0.25);
+        doc.line(marginX, pageH - 15, pageW - marginX, pageH - 15);
+        setFont('normal', 7, muted);
+        doc.text(
+          `Control de Vacaciones Laborales — Maqpack Ltda. (Carlos E. Solorzano B.) • Generado ${genTimestamp}`,
+          marginX,
+          pageH - 10.5
+        );
+        doc.text(`Página ${p} de ${totalPages}`, pageW - marginX, pageH - 10.5, { align: 'right' });
+      }
+
+      return doc;
+    }
+
+    function openPdfPreviewModal() {
+      const modal = document.getElementById('pdfPreviewModal');
+      const body = document.getElementById('pdfPreviewBody');
+
+      if (currentPreviewBlobUrl) {
+        URL.revokeObjectURL(currentPreviewBlobUrl);
+        currentPreviewBlobUrl = null;
+      }
+
+      try {
+        const doc = buildExecutivePdfDocument();
+        if (doc) {
+          const blob = doc.output('blob');
+          currentPreviewBlobUrl = URL.createObjectURL(blob);
+          body.innerHTML = `<iframe src="${currentPreviewBlobUrl}#toolbar=1&navpanes=0&view=FitH" class="w-full h-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white" title="Vista Previa PDF Maqpack"></iframe>`;
+          modal.classList.remove('hidden');
+          return;
+        }
+      } catch (e) {
+        console.error('Error generando vista previa PDF:', e);
+      }
+
+      const fifo = computeFIFO();
+      const cutoffFormatted = formatDisplayDate(fifo.activeRefDate);
+      body.innerHTML = `
+        <div class="bg-white text-slate-800 rounded-xl shadow-lg p-6 max-w-3xl w-full max-h-full overflow-y-auto space-y-4 border border-slate-300">
+          <div class="bg-[#1B365D] text-white p-4 rounded-lg">
+            <h4 class="font-bold text-base">CONTROL DE VACACIONES LABORALES — MAQPACK LTDA.</h4>
+            <p class="text-xs text-slate-300 mt-0.5">Titular: Carlos Enrique Solorzano Betancourt | Cargo: Técnico en Electromecánica | Fecha de corte: ${cutoffFormatted}</p>
+          </div>
+          <div class="bg-[#E6FFFA] border border-[#0F766E] rounded-lg p-3 text-xs space-y-1">
+            <p class="font-bold text-[#0F766E]">1. RESUMEN EJECUTIVO DE SALDOS</p>
+            <p>• Saldo Consolidado: <strong>${formatPdfTwoDecimals(fifo.consolidatedRemaining)} días</strong> | Proporcional Actual: <strong>+${formatPdfTwoDecimals(fifo.proportionalRemaining)} días</strong> | Total Disponible Hoy: <strong>${formatPdfTwoDecimals(fifo.totalAccumulatedToday)} días</strong></p>
+          </div>
+          <p class="text-xs text-slate-500">Para descargar o imprimir en formato Carta, presiona <strong>Descargar PDF</strong> o <code>Ctrl + P</code>.</p>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function closePdfPreviewModal() {
+      const modal = document.getElementById('pdfPreviewModal');
+      modal.classList.add('hidden');
+      if (currentPreviewBlobUrl) {
+        URL.revokeObjectURL(currentPreviewBlobUrl);
+        currentPreviewBlobUrl = null;
+      }
+      document.getElementById('pdfPreviewBody').innerHTML = '';
+    }
+
+    function exportExecutivePDF() {
+      try {
+        const doc = buildExecutivePdfDocument();
+        if (!doc) {
+          showToast('Sin conexión para cargar generador PDF. Abriendo impresión limpia...', 'error');
+          setTimeout(() => window.print(), 400);
+          return;
+        }
+        const fifo = computeFIFO();
+        const cutoffFormatted = formatDisplayDate(fifo.activeRefDate);
+        doc.save(`Control_Vacaciones_Maqpack_${fifo.activeRefDate}.pdf`);
+        showToast(`Informe PDF ejecutivo descargado (Corte: ${cutoffFormatted}).`, 'success');
+      } catch (err) {
+        console.error('Error al generar PDF:', err);
+        showToast('Error al generar PDF. Abriendo vista de impresión...', 'error');
+        setTimeout(() => window.print(), 400);
+      }
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (applyParsedState(parsed)) {
+            saveState();
+            initControlBar();
+            renderAll();
+            showToast('Respaldo importado correctamente.', 'success');
+          } else {
+            showToast('El archivo JSON no tiene el formato válido.', 'error');
+          }
+        } catch (err) {
+          showToast('Error al leer el archivo JSON.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 7. HELPERS
+    // =========================================================================
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = type === 'error'
+        ? 'bg-rose-600 text-white border-rose-700'
+        : 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700';
+
+      toast.className = `${colors} border px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300`;
+      toast.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button type="button" onclick="this.parentElement.remove()" class="text-white/70 hover:text-white font-bold cursor-pointer">✕</button>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      initControlBar();
+      renderAll();
+      loadFromSheet(false);
+    });
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('service_worker.js').catch(err => console.error('SW:', err));
+      });
+    }
+  </script>
+</body>
+</html>
